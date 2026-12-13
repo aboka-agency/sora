@@ -9,6 +9,8 @@ work/
 works/
 issues/
 
+.devcontainer/devcontainer-lock.json
+
 # Build artifacts
 dist/
 build/
