@@ -1,0 +1,21 @@
+{
+    "name": "sayuri-devcontainer",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "sayuri": "tsx src/agent/sayuri-cli.ts",
+        "sayuri:print": "tsx src/agent/sayuri-cli.ts -p",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@earendil-works/chord": "1.10.0",
+        "@earendil-works/pi-ai": "1.10.0",
+        "@earendil-works/pi-durable": "1.10.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.0.0",
+        "tsx": "^4.23.15",
+        "typescript": "^7.0.2"
+    }
+}

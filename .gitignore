@@ -1,0 +1,40 @@
+# Dependencies
+AGENTS.md
+.pi/
+node_modules/
+package-lock.json
+
+# Generated work state
+work/
+works/
+issues/
+
+# Build artifacts
+dist/
+build/
+coverage/
+
+# Logs and databases
+*.log
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+tmp/
+.tmp/
+temp/
