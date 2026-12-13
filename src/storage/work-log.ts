@@ -41,6 +41,13 @@ export interface WorkLogEntry {
     stateSnapshot?: Record<string, unknown>;
 }
 
+export interface WorkLogStorageOptions {
+    /** Stable identifier for the work session. */
+    sessionId: string;
+    /** Base directory under which per-session logs are stored. */
+    baseDir: string;
+}
+
 interface Row {
     id: number;
     session_id: string;
@@ -62,7 +69,21 @@ export class WorkLogStorage {
     #closed = false;
     #appendQueue: Promise<void> = Promise.resolve();
 
-    constructor(sessionId: string, baseDir: string) {
+    constructor(sessionId: string, baseDir: string);
+    constructor(options: WorkLogStorageOptions);
+    constructor(
+        sessionIdOrOptions: string | WorkLogStorageOptions,
+        maybeBaseDir?: string,
+    ) {
+        const sessionId =
+            typeof sessionIdOrOptions === "string"
+                ? sessionIdOrOptions
+                : sessionIdOrOptions.sessionId;
+        const baseDir =
+            typeof sessionIdOrOptions === "string"
+                ? maybeBaseDir!
+                : sessionIdOrOptions.baseDir;
+
         this.sessionId = sanitizeSessionId(sessionId);
         const dir = path.join(baseDir, "logs", this.sessionId);
         this.dbPath = path.join(dir, "work-log.sqlite");
