@@ -3,6 +3,7 @@ AGENTS.md
 .pi/
 node_modules/
 package-lock.json
+docs/
 
 # Generated work state
 work/

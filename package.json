@@ -4,18 +4,23 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "ast:generate": "tsx .pi/tools/ast-generator.ts",
+        "ast:check": "tsx .pi/tools/ast-check.ts",
+        "ci": "npm run ast:check && npm run typecheck && npm run test",
         "typecheck": "tsc --noEmit",
-        "test": "node --test .pi/lib/*.test.ts src/**/*.test.ts",
-        "sayuri": "tsx src/agent/sayuri-cli.ts"
+        "test": "node --experimental-test-module-mocks --test .pi/tests/*.test.ts"
     },
     "dependencies": {
         "@earendil-works/chord": "1.10.0",
         "@earendil-works/pi-ai": "1.10.0",
+        "@earendil-works/pi-coding-agent": "1.10.0",
         "@earendil-works/pi-durable": "1.10.0"
     },
     "devDependencies": {
+        "@babel/parser": "^8.1.7",
         "@types/node": "^22.0.0",
         "tsx": "^4.23.15",
+        "typebox": "1.4.9",
         "typescript": "^7.0.2"
     }
 }
