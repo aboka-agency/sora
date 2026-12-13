@@ -1,8 +1,9 @@
 import assert from "node:assert";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { WorkLogStorage } from "./work-log.ts";
 
@@ -160,6 +161,120 @@ describe("WorkLogStorage", () => {
 
             await storage.close();
         } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("swallows init failure when baseDir cannot become a directory", async () => {
+        const dir = makeTempDir();
+        try {
+            const filePath = join(dir, "not-a-directory");
+            writeFileSync(filePath, "");
+            const storage = new WorkLogStorage({
+                sessionId: "test-session",
+                baseDir: filePath,
+            });
+            await storage.init();
+            // The failure is logged and swallowed; subsequent reads return safe defaults.
+            assert.strictEqual(await storage.getLatestCheckpoint(), null);
+            assert.deepStrictEqual(await storage.getRecentEntries(), []);
+            assert.deepStrictEqual(await storage.getEntriesSince(0), []);
+            await storage.close();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("does not throw on append after close", async () => {
+        const dir = makeTempDir();
+        try {
+            const storage = new WorkLogStorage({ sessionId: "closed-session", baseDir: dir });
+            await storage.init();
+            await storage.close();
+
+            const entry = await storage.append({
+                level: "info",
+                type: "message",
+                message: "too late",
+            });
+            assert.strictEqual(entry.message, "too late");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("handles read-only database gracefully", async () => {
+        const dir = makeTempDir();
+        try {
+            const writable = new WorkLogStorage({ sessionId: "ro-session", baseDir: dir });
+            await writable.init();
+            await writable.close();
+            chmodSync(writable.dbPath, 0o444);
+
+            const storage = new WorkLogStorage({ sessionId: "ro-session", baseDir: dir });
+            const entry = await storage.append({
+                level: "info",
+                type: "message",
+                message: "read-only append",
+            });
+            assert.strictEqual(entry.message, "read-only append");
+            assert.strictEqual(await storage.getLatestCheckpoint(), null);
+            assert.deepStrictEqual(await storage.getRecentEntries(), []);
+
+            await storage.close();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("is idempotent and safe to close multiple times", async () => {
+        const dir = makeTempDir();
+        try {
+            const storage = new WorkLogStorage({ sessionId: "idempotent-session", baseDir: dir });
+            await storage.init();
+            await storage.close();
+            await storage.close();
+            await storage.close();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("returns safe defaults when queries fail", async () => {
+        const dir = makeTempDir();
+        try {
+            const dbDir = join(dir, "logs", "failing-session");
+            mkdirSync(dbDir, { recursive: true });
+            const dbPath = join(dbDir, "work-log.sqlite");
+            writeFileSync(dbPath, "");
+            chmodSync(dbPath, 0o444);
+
+            const storage = new WorkLogStorage({ sessionId: "failing-session", baseDir: dir });
+            await storage.init();
+            await storage.append({ level: "info", type: "message", message: "x" });
+            assert.strictEqual(await storage.getLatestCheckpoint(), null);
+            assert.deepStrictEqual(await storage.getRecentEntries(), []);
+            assert.deepStrictEqual(await storage.getEntriesSince(0), []);
+
+            await storage.close();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("logs failures during close", async () => {
+        const dir = makeTempDir();
+        const storage = new WorkLogStorage({ sessionId: "close-fail-session", baseDir: dir });
+        await storage.init();
+
+        const originalClose = DatabaseSync.prototype.close;
+        DatabaseSync.prototype.close = function () {
+            throw new Error("close exploded");
+        };
+        try {
+            await storage.close();
+        } finally {
+            DatabaseSync.prototype.close = originalClose;
             rmSync(dir, { recursive: true, force: true });
         }
     });
