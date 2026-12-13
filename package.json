@@ -4,9 +4,9 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "sayuri": "tsx src/agent/sayuri-cli.ts",
-        "sayuri:print": "tsx src/agent/sayuri-cli.ts -p",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "test": "node --test .pi/lib/*.test.ts src/**/*.test.ts",
+        "sayuri": "tsx src/agent/sayuri-cli.ts"
     },
     "dependencies": {
         "@earendil-works/chord": "1.10.0",
