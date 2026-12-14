@@ -385,7 +385,7 @@ describe("doneExtension /done command", () => {
 		);
 	});
 
-	it("preserves work/tasks/ contents while cleaning other work/ contents", async () => {
+	it("cleans work/tasks/ along with other work/ contents", async () => {
 		mkdirSync(join(baseDir, "work", "session-a"), { recursive: true });
 		mkdirSync(join(baseDir, "work", "tasks"), { recursive: true });
 		writeFileSync(join(baseDir, "work", "tasks", "T-001.md"), "task content");
@@ -394,8 +394,7 @@ describe("doneExtension /done command", () => {
 		await runDone();
 
 		assert.strictEqual(existsSync(join(baseDir, "work", "session-a")), false);
-		assert.strictEqual(existsSync(join(baseDir, "work", "tasks", "T-001.md")), true);
-		assert.ok(notifications.some((n) => n.msg.includes("work/tasks/ was preserved")));
+		assert.strictEqual(existsSync(join(baseDir, "work", "tasks", "T-001.md")), false);
 	});
 
 	it("archives resolved and ignored issues and deletes open issues", async () => {

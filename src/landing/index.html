@@ -23,7 +23,6 @@
             border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 12px;
             background: rgba(255, 255, 255, 0.03);
-            backdrop-filter: blur(12px);
             max-width: 480px;
         }
 
@@ -45,50 +44,60 @@
         }
 
         /* ---- auth section ---- */
-        .auth-section {
-            margin-top: 2rem;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .auth-section .profile {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-        .auth-section .profile img {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            border: 2px solid rgba(255, 255, 255, 0.2);
-        }
-        .auth-section .profile span {
-            font-size: 1rem;
-            color: #e0e0e0;
+        .card .auth-section {
+            margin-top: 1.5rem;
         }
 
         .btn {
             display: inline-block;
-            padding: 0.65rem 1.5rem;
+            padding: 0.55rem 1.2rem;
             border-radius: 8px;
             border: none;
             cursor: pointer;
             font-size: 0.95rem;
             font-family: inherit;
-            transition: opacity 0.15s;
+            font-weight: 500;
+            transition: opacity 0.15s, transform 0.1s;
         }
         .btn:hover { opacity: 0.85; }
+        .btn:active { transform: scale(0.97); }
 
         .btn-google {
             background: #4285f4;
             color: #fff;
         }
+
         .btn-signout {
             background: transparent;
             color: #a0a0a0;
             border: 1px solid rgba(255, 255, 255, 0.15);
+            margin-left: 0.5rem;
+        }
+
+        .btn-workspace {
+            background: rgba(167, 139, 250, 0.18);
+            color: #c4b5fd;
+            border: 1px solid rgba(167, 139, 250, 0.35);
+            margin-left: 0.5rem;
+        }
+
+        .profile {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .profile img {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .profile span {
+            font-size: 0.95rem;
+            color: #d0d0d0;
         }
     </style>
 </head>
@@ -96,8 +105,8 @@
     <div class="card">
         <h1>Sora</h1>
         <p>Welcome to Sora. The platform is up and running.</p>
-        <div id="auth-section" class="auth-section"></div>
+        <div class="auth-section" id="auth-section"></div>
     </div>
-    <script src="login.js"></script>
+    <script src="/login.js"></script>
 </body>
 </html>

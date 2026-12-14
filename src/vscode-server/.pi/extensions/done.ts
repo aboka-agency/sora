@@ -13,7 +13,6 @@ import { join, resolve } from "node:path";
 
 const WORK_DIR_NAME = "work";
 const ISSUES_DIR_NAME = "issues";
-const TASKS_DIR_NAME = "tasks";
 const ARCHIVE_DIR_NAME = "archive";
 
 type IssueStatus = "OPEN" | "RESOLVED" | "IGNORED" | "NEED ENGINEER";
@@ -258,27 +257,17 @@ export default function doneExtension(pi: ExtensionAPI) {
 
             const results = await Promise.all(
                 present.map(async (t) => {
-                    if (t.label === WORK_DIR_NAME) {
-                        const tasksPath = join(t.path, TASKS_DIR_NAME);
-                        const preserveTasks = await directoryExists(tasksPath);
-                        const outcome = await cleanDirectory(
-                            t.path,
-                            preserveTasks ? new Set([TASKS_DIR_NAME]) : undefined,
-                        );
-                        if (preserveTasks) {
-                            ctx.ui.notify(`${WORK_DIR_NAME}/${TASKS_DIR_NAME}/ was preserved.`, "info");
+                    if (t.label === ISSUES_DIR_NAME) {
+                        const archiveOutcome = await archiveResolvedIssues(t.path);
+                        if (archiveOutcome.archived > 0) {
+                            ctx.ui.notify(
+                                `${ISSUES_DIR_NAME}: archived ${archiveOutcome.archived} resolved issue(s) to ${ISSUES_DIR_NAME}/${ARCHIVE_DIR_NAME}/.`,
+                                "info",
+                            );
                         }
-                        return { label: t.label, path: t.path, ...outcome };
-                    }
-                    const archiveOutcome = await archiveResolvedIssues(t.path);
-                    if (archiveOutcome.archived > 0) {
-                        ctx.ui.notify(
-                            `${ISSUES_DIR_NAME}: archived ${archiveOutcome.archived} resolved issue(s) to ${ISSUES_DIR_NAME}/${ARCHIVE_DIR_NAME}/.`,
-                            "info",
-                        );
-                    }
-                    for (const err of archiveOutcome.errors) {
-                        ctx.ui.notify(`${ISSUES_DIR_NAME}/archive error: ${err}`, "error");
+                        for (const err of archiveOutcome.errors) {
+                            ctx.ui.notify(`${ISSUES_DIR_NAME}/archive error: ${err}`, "error");
+                        }
                     }
                     const outcome = await cleanDirectory(t.path, new Set([ARCHIVE_DIR_NAME]));
                     return { label: t.label, path: t.path, ...outcome };
