@@ -61,7 +61,7 @@ This skill does NOT apply to:
 ### 2. Base images
 
 - Prefer `node:22-alpine` for Node services. Pin to a specific alpine version and digest.
-- For dbt Runner: `python:3.12-slim` with `pip install dbt-bigquery==2.0.0`.
+- For dbt Runner: `python:3.12-slim` with `pip install dbt-bigquery==1.12.5` (latest published version; 2.0.0 is not yet on PyPI — see issues I-013, I-016).
 - For `code-server`: use `linuxserver/code-server` or build from the official image.
 - Never use `node:latest`, `python:latest`, or any floating tag.
 

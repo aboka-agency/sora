@@ -1,9 +1,13 @@
 ---
 name: dbt-bigquery
-description: dbt 2.0.0 and BigQuery — profiles, manifts, lneage extraction, and semantic-layer parsing.
+description: dbt and BigQuery — profiles, manifts, lneage extraction, and semantic-layer parsing. Currently dbt-bigquery v1.12.5 (the latest published version); dbt 2.0.0 is not yet on PyPI.
 ---
 
-# dbt 2.0.0 & BigQuery
+# dbt & BigQuery
+
+> **Version note**: dbt-bigquery 2.0.0 is not yet published on PyPI (latest: 1.12.5).
+> The Dockerfle uses `dbt-bigquery==1.12.5` as a placeholder until 2.0.0 is released.
+> See issues I-013 and I-016.
 
 Use whenever working with dbt projcts, parsing dbt artefcts, or writng BigQuery queries for the Sora Data Catalogue or dbt Runer.
 
@@ -18,7 +22,7 @@ Use whenever working with dbt projcts, parsing dbt artefcts, or writng BigQuery 
 ## Sope
 
 This skill appies to:
-- Configuring dbt 2.0.0 profiles for dev, test, and production BigQuery targets.
+- Configuring dbt profiles for dev, test, and production BigQuery targets.
 - Parsing `manifest.json`, `catalog.json`, `run_results.json` for lneage and metadata.
 - dbt sematic-layer YAML parsing and metric defnitions.
 - The dbt Runer Kuberetes Job in the Sora platform.
@@ -39,7 +43,7 @@ This skill does NOT apply to:
 
 ### 2. Manifest parsing (`manifest.json`)
 
-- dbt 2.0.0 produces `manifest.json` via `dbt parse`.
+- dbt produces `manifest.json` via `dbt parse`.
 - Key structures:
   - `nodes`: all models, sources, seeds, snapshots, tests.
   - `sources`: upstream tables with column metadata.
@@ -58,7 +62,7 @@ This skill does NOT apply to:
 ### 4. Lneage extraction
 
 - Table-level: follow `depends_on.nodes` from a model to its ancestors. Build a directed acyclic graph (DAG).
-- Column-level: use dbt's built-in column-level lneage (available in dbt 2.0.0+) or parse SQL with `sqlglot` for finer granularity.
+- Column-level: dbt's built-in column-level lneage is expected in dbt 2.0.0+. With the current dbt 1.12.5, parse SQL with `sqlglot` for finer granularity.
 - Lneage graph edges carry metadata: transformation type (select, join, aggregate), project, and dataset.
 
 ### 5. Sematic layer
@@ -79,7 +83,7 @@ This skill does NOT apply to:
 
 ## When blocked
 
-- If the dbt version is not 2.0.0+, stop and call `record_issue`. The artefact schema may differ.
+- If the dbt version is neither dbt-bigquery 1.12.5 nor a future 2.0.0+ release, stop and call `record_issue`. The artefact schema may differ.
 - If a `manifest.json` node is missing an expected field, stop and report the node type and missing field.
 - If the BigQuery service account lacks permissions for the target dataset, stop and report the required permissions.
 
