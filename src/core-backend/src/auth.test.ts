@@ -7,6 +7,7 @@ import {
     createSessionMiddleware,
     createAuthRouter,
     registerGoogleStrategy,
+    sanitizeReturnPath,
     verifyCallback,
     userStore,
     type User,
@@ -38,6 +39,41 @@ class MockGoogleStrategy extends passport.Strategy {
                 this.success(user);
             },
         );
+    }
+}
+
+// Simulates the FULL two-step OAuth2 flow: `/api/auth/google` redirects to the
+// identity provider (persisting the session, as passport-oauth2's state store
+// does), while the callback resolves a successful profile.
+class TwoStepMockGoogleStrategy extends passport.Strategy {
+    private _profile: passport.Profile;
+
+    constructor(profile: passport.Profile) {
+        super();
+        this.name = 'google';
+        this._profile = profile;
+    }
+
+    authenticate(req: express.Request): void {
+        if (req.path.endsWith('/callback')) {
+            // Simulate a successful Google token exchange + profile load.
+            verifyCallback(
+                'mock-access-token',
+                'mock-refresh-token',
+                this._profile,
+                (err, user) => {
+                    if (err) return this.error(err);
+                    if (!user) return this.error(new Error('verifyCallback returned false'));
+                    this.success(user);
+                },
+            );
+            return;
+        }
+        // Authorize step: persist the session (carries req.session.returnTo),
+        // then redirect the user agent to the (mock) identity provider.
+        req.session.save(() => {
+            this.redirect('https://accounts.google.example/o/oauth2/auth?state=mock');
+        });
     }
 }
 
@@ -276,6 +312,74 @@ describe('auth', () => {
             const body = await res.json() as { ok: boolean; error: string };
             assert.strictEqual(body.ok, false);
             assert.strictEqual(body.error, 'Unauthorized');
+        });
+    });
+
+    // 7. sanitizeReturnPath rejects open-redirect targets
+    describe('sanitizeReturnPath', () => {
+        it('accepts safe same-origin paths and rejects unsafe input', () => {
+            assert.strictEqual(sanitizeReturnPath('/development'), '/development');
+            assert.strictEqual(sanitizeReturnPath('/a/b?x=1&y=2'), '/a/b?x=1&y=2');
+            assert.strictEqual(sanitizeReturnPath('//evil.com'), undefined);
+            assert.strictEqual(sanitizeReturnPath('https://evil.com'), undefined);
+            assert.strictEqual(sanitizeReturnPath('javascript:alert(1)'), undefined);
+            assert.strictEqual(sanitizeReturnPath(''), undefined);
+            assert.strictEqual(sanitizeReturnPath(undefined), undefined);
+            assert.strictEqual(sanitizeReturnPath(42), undefined);
+            assert.strictEqual(sanitizeReturnPath(['/x']), undefined);
+        });
+    });
+
+    // 8. return= query param honored after login
+    describe('post-login redirect', () => {
+        it('persists and honors a safe return path', async () => {
+            const profile = makeProfile('google-sub-5', 'erin@example.com', 'Erin');
+            registerGoogleStrategy(new TwoStepMockGoogleStrategy(profile));
+
+            process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+            process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+            try {
+                // Start the flow with a return target — persists req.session.returnTo.
+                const startRes = await fetch(url('/api/auth/google?return=/development'), {
+                    redirect: 'manual',
+                });
+                assert.strictEqual(startRes.status, 302);
+                const cookie = sessionCookie(startRes);
+                assert.ok(cookie, 'authorize step should set a session cookie');
+
+                // Complete the callback with the same session cookie.
+                const cbRes = await fetch(url('/api/auth/google/callback'), {
+                    redirect: 'manual',
+                    headers: { Cookie: cookie },
+                });
+                assert.strictEqual(cbRes.status, 302);
+                assert.strictEqual(cbRes.headers.get('location'), '/development');
+            } finally {
+                delete process.env.GOOGLE_CLIENT_ID;
+                delete process.env.GOOGLE_CLIENT_SECRET;
+            }
+        });
+
+        it('redirects to / when no return path was provided', async () => {
+            const profile = makeProfile('google-sub-6', 'frank@example.com', 'Frank');
+            registerGoogleStrategy(new TwoStepMockGoogleStrategy(profile));
+
+            process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+            process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+            try {
+                const startRes = await fetch(url('/api/auth/google'), { redirect: 'manual' });
+                const cookie = sessionCookie(startRes);
+
+                const cbRes = await fetch(url('/api/auth/google/callback'), {
+                    redirect: 'manual',
+                    headers: { Cookie: cookie },
+                });
+                assert.strictEqual(cbRes.status, 302);
+                assert.strictEqual(cbRes.headers.get('location'), '/');
+            } finally {
+                delete process.env.GOOGLE_CLIENT_ID;
+                delete process.env.GOOGLE_CLIENT_SECRET;
+            }
         });
     });
 });

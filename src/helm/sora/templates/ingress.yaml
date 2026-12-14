@@ -4,6 +4,10 @@ metadata:
   name: sora
   labels:
     app.kubernetes.io/name: sora
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
 spec:
   ingressClassName: nginx
   rules:
@@ -17,6 +21,20 @@ spec:
                 name: core-backend
                 port:
                   number: 3000
+          - path: /coder/
+            pathType: Prefix
+            backend:
+              service:
+                name: core-backend
+                port:
+                  number: 3000
+          - path: /development/
+            pathType: Prefix
+            backend:
+              service:
+                name: landing
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:
@@ -34,6 +52,20 @@ spec:
                 name: core-backend
                 port:
                   number: 3000
+          - path: /coder/
+            pathType: Prefix
+            backend:
+              service:
+                name: core-backend
+                port:
+                  number: 3000
+          - path: /development/
+            pathType: Prefix
+            backend:
+              service:
+                name: landing
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:
@@ -51,6 +83,20 @@ spec:
                 name: core-backend
                 port:
                   number: 3000
+          - path: /coder/
+            pathType: Prefix
+            backend:
+              service:
+                name: core-backend
+                port:
+                  number: 3000
+          - path: /development/
+            pathType: Prefix
+            backend:
+              service:
+                name: landing
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:

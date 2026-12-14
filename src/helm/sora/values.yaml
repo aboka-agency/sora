@@ -10,6 +10,14 @@ coreBackend:
   callbackUrl: ""
   sessionSecret: ""
 
+vscodeServer:
+  image: sora-vscode-server:dev
+  replicas: 1
+  dataRepoUrl: ""
+  dataRepoBranch: main
+  dataRepoSshKeySecretName: data-repo-ssh-key
+  dataRepoTokenSecretName: ""
+
 ingress:
   host: sora.local
   tls:

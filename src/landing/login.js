@@ -7,13 +7,23 @@
     const el = document.getElementById('auth-section');
     if (!el) return;
 
+    function getReturnPath() {
+        var m = window.location.search.match(/[?&]return=([^&]+)/);
+        return m ? decodeURIComponent(m[1]) : null;
+    }
+
     function renderSignedIn(user) {
         el.innerHTML =
             '<div class="profile">' +
             (user.avatar ? '<img src="' + escapeAttr(user.avatar) + '" alt="" />' : '') +
             '<span>' + escapeHtml(user.name || user.email) + '</span>' +
             '</div>' +
+            '<button class="btn btn-google" id="btn-workspace">Open Workspace</button>' +
             '<button class="btn btn-signout" id="btn-signout">Sign out</button>';
+
+        document.getElementById('btn-workspace').addEventListener('click', function () {
+            window.location.href = '/development/';
+        });
 
         document.getElementById('btn-signout').addEventListener('click', function () {
             fetch('/api/auth/logout', { method: 'POST' })
@@ -23,11 +33,14 @@
     }
 
     function renderSignedOut() {
+        var ret = getReturnPath();
+        var target = '/api/auth/google' + (ret ? '?return=' + encodeURIComponent(ret) : '');
+
         el.innerHTML =
             '<button class="btn btn-google" id="btn-signin">Sign in with Google</button>';
 
         document.getElementById('btn-signin').addEventListener('click', function () {
-            window.location.href = '/api/auth/google';
+            window.location.href = target;
         });
     }
 

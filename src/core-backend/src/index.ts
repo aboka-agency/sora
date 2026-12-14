@@ -1,7 +1,7 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
-import { createSessionMiddleware, createAuthRouter, registerGoogleStrategy, verifyCallback } from './auth.js';
+import { createSessionMiddleware, createAuthRouter } from './auth.js';
+import { createVSCodeProxy } from './proxy.js';
 
 export const app = express();
 
@@ -10,23 +10,11 @@ const startTime = Date.now();
 
 // ---- middleware ----
 app.use(express.json());
-app.use(createSessionMiddleware());
+const sessionMiddleware = createSessionMiddleware();
+app.use(sessionMiddleware);
 
 // ---- auth setup ----
-
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-    const googleStrategy = new GoogleStrategy(
-        {
-            clientID: process.env.GOOGLE_CLIENT_ID,
-            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-            callbackURL: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:7272/api/auth/google/callback',
-        },
-        (accessToken, refreshToken, profile, done) => {
-            verifyCallback(accessToken, refreshToken, profile, done);
-        },
-    );
-    registerGoogleStrategy(googleStrategy);
-}
+// (The Google strategy is registered inside createAuthRouter() below.)
 
 // ---- routes ----
 
@@ -42,12 +30,20 @@ app.get('/healthz', (_req, res) => {
 // Auth routes — OAuth2 via Passport.js
 app.use(createAuthRouter());
 
+// VS Code server proxy — auth-gated reverse proxy for code-server
+const vscodeTarget =
+    process.env.VSCODE_SERVER_URL || 'http://vscode-server.default.svc.cluster.local:8080';
+const vscodeProxy = createVSCodeProxy(vscodeTarget);
+app.use('/coder', vscodeProxy.middleware);
+app.use('/coder/*', vscodeProxy.middleware);
+
 // ---- start ----
 
 // Only start listening when run directly (not imported by tests)
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const port = parseInt(process.env.PORT || '3000', 10);
-    app.listen(port, () => {
+    const server = app.listen(port, () => {
         console.log(`Sora Core Backend v${VERSION} listening on port ${port}`);
     });
+    vscodeProxy.attachUpgradeHandler(server, sessionMiddleware);
 }

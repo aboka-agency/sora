@@ -37,12 +37,15 @@ spec:
                 secretKeyRef:
                   name: sora-core-backend
                   key: session-secret
-            - name: GOOGLE_CLIENT_ID
-              value: {{ .Values.coreBackend.googleClientId | quote }}
-            - name: GOOGLE_CLIENT_SECRET
-              value: {{ .Values.coreBackend.googleClientSecret | quote }}
-            - name: GOOGLE_CALLBACK_URL
-              value: {{ .Values.coreBackend.callbackUrl | quote }}
+          envFrom:
+            # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_CALLBACK_URL
+            # are injected from a Secret created from the repo-root .env file:
+            #   kubectl create secret generic sora-core-backend-env --from-env-file=.env
+            # Optional: the pod still starts (auth returns 503) when the secret
+            # is absent, instead of crashing with "Unknown authentication strategy".
+            - secretRef:
+                name: sora-core-backend-env
+                optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

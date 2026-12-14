@@ -17,9 +17,29 @@ export interface User {
     googleSub: string;
 }
 
+// ---- session typing ----
+
+declare module 'express-session' {
+    interface SessionData {
+        returnTo?: string;
+    }
+}
+
 // ---- in-memory stores ----
 
 export const userStore = new Map<string, User>();  // googleSub → User
+
+/**
+ * Accept only safe, same-origin absolute paths as a post-login redirect target.
+ * Rejects non-strings, protocol-relative URLs (`//evil.com`), and anything that
+ * does not start with `/`, which prevents open-redirect attacks.
+ */
+export function sanitizeReturnPath(value: unknown): string | undefined {
+    if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
+        return value;
+    }
+    return undefined;
+}
 
 // ---- passport setup ----
 
@@ -81,21 +101,26 @@ export function registerGoogleStrategy(strategy: passport.Strategy): void {
     passport.use('google', strategy);
 }
 
+export function isGoogleConfigured(): boolean {
+    return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
 function registerRealGoogleStrategy(): void {
-    if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-        registerGoogleStrategy(
-            new GoogleStrategy(
-                {
-                    clientID: process.env.GOOGLE_CLIENT_ID,
-                    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-                    callbackURL:
-                        process.env.GOOGLE_CALLBACK_URL ||
-                        'http://localhost:3000/api/auth/google/callback',
-                },
-                verifyCallback,
-            ),
-        );
-    }
+    // passport-oauth2 throws if clientID is empty, so only register with real
+    // credentials. When unconfigured, the /api/auth/google route returns 503.
+    if (!isGoogleConfigured()) return;
+    registerGoogleStrategy(
+        new GoogleStrategy(
+            {
+                clientID: process.env.GOOGLE_CLIENT_ID!,
+                clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+                callbackURL:
+                    process.env.GOOGLE_CALLBACK_URL ||
+                    'http://localhost:3000/api/auth/google/callback',
+            },
+            verifyCallback,
+        ),
+    );
 }
 
 export { verifyCallback };
@@ -122,7 +147,14 @@ export function createAuthRouter(): Router {
     router.use(passport.session() as RequestHandler);
 
     // GET /api/auth/google — start Google OAuth2
-    router.get('/api/auth/google', passport.authenticate('google', {
+    router.get('/api/auth/google', (req, res, next) => {
+        if (!isGoogleConfigured()) {
+            return res.status(503).json({ ok: false, error: 'Google OAuth is not configured' });
+        }
+        const returnTo = sanitizeReturnPath(req.query.return);
+        if (returnTo) req.session.returnTo = returnTo;
+        next();
+    }, passport.authenticate('google', {
         scope: ['profile', 'email'],
     }) as RequestHandler);
 
@@ -131,10 +163,11 @@ export function createAuthRouter(): Router {
         '/api/auth/google/callback',
         passport.authenticate('google', {
             failureRedirect: '/login?error=auth_failed',
+            // Preserve req.session.returnTo (set at /api/auth/google) across the
+            // session regeneration that passport performs on login.
+            keepSessionInfo: true,
+            successReturnToOrRedirect: '/',
         }) as RequestHandler,
-        (_req, res) => {
-            res.redirect('/');
-        },
     );
 
     // GET /api/auth/session — return current user

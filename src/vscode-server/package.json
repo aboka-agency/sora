@@ -1,0 +1,17 @@
+{
+    "name": "sora-vscode-server-pi-tools",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Pi + Pi Durable binaries for the Sora VS Code Server image",
+    "type": "module",
+    "scripts": {
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "node --experimental-test-module-mocks --test '.pi/tests/**/*.test.ts' --testTimeout 30000"
+    },
+    "dependencies": {
+        "@earendil-works/chord": "1.10.0",
+        "@earendil-works/pi-ai": "1.10.0",
+        "@earendil-works/pi-coding-agent": "1.10.0",
+        "@earendil-works/pi-durable": "1.10.0"
+    }
+}
