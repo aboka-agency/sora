@@ -6,7 +6,7 @@
     "scripts": {
         "ast:generate": "tsx .pi/tools/ast-generator.ts",
         "ast:check": "tsx .pi/tools/ast-check.ts",
-        "ci": "npm run ast:check && npm run typecheck && npm run test && npm --prefix src/core-backend run typecheck && npm --prefix src/core-backend run test && npm --prefix src/vscode-server run typecheck && npm --prefix src/vscode-server run test",
+        "ci": "npm run ast:check && npm run typecheck && npm run test && npm --prefix src/core-backend run typecheck && npm --prefix src/core-backend run test && npm --prefix src/vscode-server run typecheck && npm --prefix src/vscode-server run test && npm --prefix src/ai-gateway run typecheck && npm --prefix src/ai-gateway run test",
         "typecheck": "tsc --noEmit",
         "test": "node --experimental-test-module-mocks --test '.pi/tests/**/*.test.ts' --testTimeout 30000"
     },
