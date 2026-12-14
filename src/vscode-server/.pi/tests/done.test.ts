@@ -385,7 +385,7 @@ describe("doneExtension /done command", () => {
 		);
 	});
 
-	it("cleans work/tasks/ along with other work/ contents", async () => {
+	it("cleans work/tasks/ along with other work/ contents and clears the scheduler queue", async () => {
 		mkdirSync(join(baseDir, "work", "session-a"), { recursive: true });
 		mkdirSync(join(baseDir, "work", "tasks"), { recursive: true });
 		writeFileSync(join(baseDir, "work", "tasks", "T-001.md"), "task content");
@@ -395,6 +395,7 @@ describe("doneExtension /done command", () => {
 
 		assert.strictEqual(existsSync(join(baseDir, "work", "session-a")), false);
 		assert.strictEqual(existsSync(join(baseDir, "work", "tasks", "T-001.md")), false);
+		assert.ok(notifications.some((n) => n.msg.includes("Task scheduler queue cleared")));
 	});
 
 	it("archives resolved and ignored issues and deletes open issues", async () => {

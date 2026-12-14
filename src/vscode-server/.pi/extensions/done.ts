@@ -10,6 +10,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { copyFile, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { scheduler } from "./task-orchestrator/scheduler-instance.ts";
 
 const WORK_DIR_NAME = "work";
 const ISSUES_DIR_NAME = "issues";
@@ -273,6 +274,11 @@ export default function doneExtension(pi: ExtensionAPI) {
                     return { label: t.label, path: t.path, ...outcome };
                 }),
             );
+
+            // Reset the shared task queue so completed tasks do not linger in
+            // memory and resurface after the work plan is finished.
+            scheduler.clear();
+            ctx.ui.notify("Task scheduler queue cleared.", "info");
 
             for (const r of results) {
                 if (r.errors.length > 0) {

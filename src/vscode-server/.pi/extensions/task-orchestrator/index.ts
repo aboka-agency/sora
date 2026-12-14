@@ -15,16 +15,13 @@ import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-ag
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { runTask, type RunResult } from "./runner.ts";
-import { TaskScheduler, type Task, type WorkType } from "./scheduler.ts";
+import { type Task, type WorkType } from "./scheduler.ts";
+import { scheduler } from "./scheduler-instance.ts";
 import { AgentStateStorage, type AgentState } from "../agent-state.ts";
 import { readPackageScripts, runChecks } from "../done.ts";
 
-const DEFAULT_QUEUE_FILE = "/work/tasks/queue.json";
 const DEFAULT_TASKS_DIR = "/work/tasks";
 const DEFAULT_MAX_PARALLEL = 3;
-
-// One shared scheduler per process. Persists to disk so queue survives /reload.
-const scheduler = new TaskScheduler(DEFAULT_QUEUE_FILE);
 
 const TaskItemSchema = Type.Object({
 	id: Type.Optional(Type.String({ description: "Optional stable task id" })),
