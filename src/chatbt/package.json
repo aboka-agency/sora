@@ -1,0 +1,16 @@
+{
+  "name": "sora-chatbt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/index.ts",
+    "test": "node --import tsx --test src/chatbot.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.3"
+  }
+}
