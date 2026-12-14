@@ -1,0 +1,16 @@
+landing:
+  image: sora-landing:dev
+  replicas: 1
+
+coreBackend:
+  image: sora-core-backend:dev
+  replicas: 1
+  googleClientId: ""
+  googleClientSecret: ""
+  callbackUrl: ""
+  sessionSecret: ""
+
+ingress:
+  host: sora.local
+  tls:
+    enabled: false

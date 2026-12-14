@@ -40,3 +40,4 @@ Thumbs.db
 tmp/
 .tmp/
 temp/
+gcloud-auth-url.txt

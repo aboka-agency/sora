@@ -4,14 +4,20 @@
         "dockerfile": "Dockerfile",
         "context": ".."
     },
+    "privileged": true,
     "features": {
         "ghcr.io/devcontainers/features/common-utils:2": {
             "username": "sayuri"
         },
         "ghcr.io/devcontainers/features/github-cli:1": {
             "version": "latest"
+        },
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {
+            "version": "latest",
+            "dockerDashComposeVersion": "none"
         }
     },
+    "postCreateCommand": "k3d version && kubectl version --client && helm version --client",
     "customizations": {
         "vscode": {
             "extensions": [

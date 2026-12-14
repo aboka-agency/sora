@@ -39,6 +39,39 @@ RUN npm install -g --ignore-scripts \
     typescript@7.0.2 \
     tsx@4.23.15
 
+# Kubernetes local-dev toolchain: k3d, kubectl, helm.
+# These are installed from upstream release binaries and pinned for reproducibility.
+# The docker-in-docker feature provides the Docker daemon that k3d needs.
+ARG K3D_VERSION=v5.7.5
+ARG KUBECTL_VERSION=v1.31.0
+ARG HELM_VERSION=v3.16.0
+
+RUN ARCH=$(uname -m) && \
+    case "$ARCH" in \
+        x86_64) K3D_ARCH=amd64; KUBECTL_ARCH=amd64; HELM_ARCH=amd64 ;; \
+        aarch64) K3D_ARCH=arm64; KUBECTL_ARCH=arm64; HELM_ARCH=arm64 ;; \
+        *) echo "Unsupported architecture: $ARCH" && exit 1 ;; \
+    esac && \
+    \
+    # k3d
+    curl -fsSL -o /usr/local/bin/k3d \
+        "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-${K3D_ARCH}" && \
+    chmod +x /usr/local/bin/k3d && \
+    \
+    # kubectl
+    curl -fsSL -o /usr/local/bin/kubectl \
+        "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${KUBECTL_ARCH}/kubectl" && \
+    chmod +x /usr/local/bin/kubectl && \
+    \
+    # helm
+    curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-${HELM_ARCH}.tar.gz" | \
+        tar -xz -C /tmp && \
+    mv "/tmp/linux-${HELM_ARCH}/helm" /usr/local/bin/helm && \
+    rm -rf "/tmp/linux-${HELM_ARCH}" && \
+    \
+    # Verify
+    k3d version && kubectl version --client && helm version --client
+
 # pi-coding-agent 1.10.0 ships without docs/agents.md, but the system prompt
 # pattern and agent tooling can lead models to read it. Provide a stub so the
 # read tool does not fail with ENOENT.
