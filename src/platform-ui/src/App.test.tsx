@@ -5,7 +5,15 @@ import "@testing-library/jest-dom/vitest";
 
 import App from "./App";
 import Layout from "./components/Layout";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+
+// Tiny consumer component that exposes user.groups for testing
+function GroupsConsumer() {
+    const { user, loading } = useAuth();
+    if (loading) return <div>Loading...</div>;
+    if (!user) return <div>No user</div>;
+    return <div>groups:{user.groups.length}</div>;
+}
 
 // Mock fetch globally so AuthProvider can call /api/auth/session.
 const mockFetch = vi.fn();
@@ -74,6 +82,30 @@ describe("Layout", () => {
         expect(screen.getByText("Loading…")).toBeInTheDocument();
     });
 
+    it("exposes user.groups as an array from the session response", async () => {
+        mockSession({
+            id: "1",
+            email: "alice@bank.lt",
+            name: "Alice Bank",
+            avatarUrl: null,
+            role: "Admin",
+            groups: ["engineering", "platform"],
+        });
+
+        // Render a tiny consumer that reads useAuth directly.
+        const { container } = render(
+            <MemoryRouter>
+                <AuthProvider>
+                    <GroupsConsumer />
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => {
+            expect(container.textContent).toContain("groups:2");
+        });
+    });
+
     it("shows all five nav tabs when the user is authenticated", async () => {
         mockSession({
             id: "1",
@@ -81,6 +113,7 @@ describe("Layout", () => {
             name: "Alice Bank",
             avatarUrl: null,
             role: "Admin",
+            groups: [],
         });
         renderLayout();
 
@@ -100,6 +133,7 @@ describe("Layout", () => {
             name: "Bob Builder",
             avatarUrl: null,
             role: "Data Engineer",
+            groups: [],
         });
         renderLayout();
 
@@ -115,6 +149,7 @@ describe("Layout", () => {
             name: "Carol",
             avatarUrl: null,
             role: "Analyst",
+            groups: [],
         });
         renderLayout();
 
@@ -137,15 +172,19 @@ describe("App", () => {
         expect(screen.getByText("Sora")).toBeInTheDocument();
     });
 
-    it("renders the placeholder page for the /admin route", async () => {
+    it("redirects unauthenticated users away from the /admin route", async () => {
         mockSession(null);
         window.history.pushState({}, "", "/admin");
         renderApp();
 
         await waitFor(() => {
-            expect(screen.getByText("Admin")).toBeInTheDocument();
             expect(
-                screen.getByText("This page is under construction."),
+                screen.getByText("403 — Forbidden"),
+            ).toBeInTheDocument();
+            expect(
+                screen.getByText(
+                    "You do not have permission to view this page.",
+                ),
             ).toBeInTheDocument();
         });
     });

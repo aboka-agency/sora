@@ -12,6 +12,7 @@ export interface User {
     name: string;
     avatarUrl: string | null;
     role: "Admin" | "Data Engineer" | "Analyst" | "User";
+    groups: string[];
 }
 
 interface AuthState {
