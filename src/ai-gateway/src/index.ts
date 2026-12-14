@@ -13,7 +13,7 @@ import { createRequestHandler, resolveUpstream } from './proxy.ts';
 import { RateLimiter } from './rate-limiter.ts';
 import { BufferedUsageLogger } from './usage-logger.ts';
 
-const port = parseInt(process.env.PORT ?? '8787', 10);
+const port = parseInt(process.env.PORT ?? '3001', 10);
 const upstream = resolveUpstream(process.env);
 
 const rateLimiter = new RateLimiter(

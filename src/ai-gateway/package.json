@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/index.ts",
+    "start": "node --import tsx/esm src/index.ts",
     "test": "node --import tsx/esm --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
