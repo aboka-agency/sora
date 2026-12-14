@@ -10,8 +10,16 @@ import { buildPrompt } from './prompt-builder.js';
 import type { SchemaTable, PromptInput } from './prompt-builder.js';
 import { validateAndInject } from './sql-validator.js';
 import type { ValidationResult } from './sql-validator.js';
-import { handleChat } from './index.js';
+import { handleChat, DEFAULT_PORT } from './index.js';
 import type { ChatbotDeps } from './index.js';
+
+// ---- default port ----
+
+describe('DEFAULT_PORT', () => {
+    it('defaults to 3002 so it does not collide with AI Gateway (3001)', () => {
+        assert.equal(DEFAULT_PORT, 3002);
+    });
+});
 
 // ---- shared fixtures ----
 

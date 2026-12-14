@@ -22,6 +22,9 @@ import { validateAndInject } from './sql-validator.js';
 
 // ---- public types ----
 
+/** Default HTTP port for the Chatbt service (AI Gateway owns 3001). */
+export const DEFAULT_PORT = 3002;
+
 export interface ChatbotDeps {
     /** Fetch the full schema context from the Data Catalogue. */
     fetchCatalogue: () => Promise<SchemaTable[]>;
@@ -226,7 +229,7 @@ export function createChatHandler(deps: ChatbotDeps): http.RequestListener {
 
 // Only start listening when run directly (not imported by tests)
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-    const port = parseInt(process.env.PORT || '3001', 10);
+    const port = parseInt(process.env.PORT || String(DEFAULT_PORT), 10);
 
     // Production deps — read from environment
     const catalogueUrl =
