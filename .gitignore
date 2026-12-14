@@ -1,9 +1,15 @@
 # Dependencies
-AGENTS.md
-.pi/
 node_modules/
 package-lock.json
 docs/
+
+# Agent persona & harness
+#   Root workspace (Sayuri) stays unversioned. The VS Code server copy (Eva)
+#   IS versioned — only its runtime state (telemetry/logs) is ignored.
+/AGENTS.md
+/.pi/
+src/vscode-server/.pi/telemetry/
+src/vscode-server/.pi/logs/
 
 # Generated work state
 work/
