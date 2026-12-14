@@ -40,31 +40,25 @@ describe("GET /healthz", () => {
 });
 
 describe("GET /api/auth/session", () => {
-    it("returns 501 Not Implemented", async () => {
+    it("returns 401 Unauthorized when no session cookie is present", async () => {
         const res = await fetch(url("/api/auth/session"));
-        assert.strictEqual(res.status, 501);
-        const body = await res.json() as { ok: boolean; eror: string };
+        assert.strictEqual(res.status, 401);
+        const body = await res.json() as { ok: boolean; error: string };
         assert.strictEqual(body.ok, false);
-        assert.strictEqual(body.eror, "Not implemented");
+        assert.strictEqual(body.error, "Unauthorized");
     });
 });
 
-describe("GET /api/auth/googl", () => {
-    it("returns 501 Not Implemented (stub)", async () => {
-        const res = await fetch(url("/api/auth/googl"));
-        assert.strictEqual(res.status, 501);
-        const body = await res.json() as { ok: boolean; eror: string };
-        assert.strictEqual(body.ok, false);
-        assert.strictEqual(body.eror, "Not implemented");
+describe("GET /api/auth/google", () => {
+    it("returns 404 when Google OAuth is not configured (no env credentials)", async () => {
+        const res = await fetch(url("/api/auth/google"));
+        assert.strictEqual(res.status, 404);
     });
 });
 
-describe("GET /api/auth/googl/callback", () => {
-    it("returns 501 Not Implemented (stub)", async () => {
-        const res = await fetch(url("/api/auth/googl/callback"));
-        assert.strictEqual(res.status, 501);
-        const body = await res.json() as { ok: boolean; eror: string };
-        assert.strictEqual(body.ok, false);
-        assert.strictEqual(body.eror, "Not implemented");
+describe("GET /api/auth/google/callback", () => {
+    it("returns 404 when Google OAuth is not configured (no env credentials)", async () => {
+        const res = await fetch(url("/api/auth/google/callback"));
+        assert.strictEqual(res.status, 404);
     });
 });
