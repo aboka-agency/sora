@@ -1,5 +1,6 @@
 # Stage 1: build
 FROM node:22.12-alpine3.21 AS builder
+# TODO: pin base image digest for production (e.g. @sha256:...)
 
 WORKDIR /app
 
@@ -17,6 +18,7 @@ RUN npm prune --production
 
 # Stage 2: production
 FROM node:22.12-alpine3.21
+# TODO: pin base image digest for production (e.g. @sha256:...)
 
 # Install wget for HEALTHCHECK (minimal: ~200 KB)
 RUN apk add --no-cache wget

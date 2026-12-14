@@ -1,11 +1,10 @@
-import passport from 'passport';
-import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
-import session from 'express-session';
-import crypto from 'node:crypto';
-import type { Router, RequestHandler } from 'express';
-import { Router as createRouter } from 'express';
+import { Router } from "express";
+import type { Request, Response, NextFunction } from "express";
+import passport from "passport";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+import crypto from "node:crypto";
 
-// ---- types ----
+// ── Types ──────────────────────────────────────────────
 
 export interface User {
     id: string;
@@ -14,191 +13,224 @@ export interface User {
     avatar: string;
     role: string;
     groups: string[];
+}
+
+interface SessionEntry {
+    userId: string;
+    createdAt: number;
+}
+
+// Extend Express Request
+declare global {
+    namespace Express {
+        interface Request {
+            user?: User;
+            sessionId?: string;
+        }
+    }
+}
+
+// ── In-memory stores ──────────────────────────────────
+
+const userStore = new Map<string, User>();           // key: google_sub
+const sessionStore = new Map<string, SessionEntry>(); // key: sessionId
+
+const SESSION_COOKIE = "sora_sid";
+const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+// ── Cookie helpers ────────────────────────────────────
+
+function parseCookies(header?: string): Record<string, string> {
+    const map: Record<string, string> = {};
+    if (!header) return map;
+    for (const pair of header.split(";")) {
+        const idx = pair.indexOf("=");
+        if (idx === -1) continue;
+        const key = pair.substring(0, idx).trim();
+        const val = pair.substring(idx + 1).trim();
+        if (key) map[key] = decodeURIComponent(val);
+    }
+    return map;
+}
+
+// ── Core functions (exported for testing) ─────────────
+
+export function findOrCreateUser(profile: {
     googleSub: string;
-}
-
-// ---- session typing ----
-
-declare module 'express-session' {
-    interface SessionData {
-        returnTo?: string;
-    }
-}
-
-// ---- in-memory stores ----
-
-export const userStore = new Map<string, User>();  // googleSub → User
-
-/**
- * Accept only safe, same-origin absolute paths as a post-login redirect target.
- * Rejects non-strings, protocol-relative URLs (`//evil.com`), and anything that
- * does not start with `/`, which prevents open-redirect attacks.
- */
-export function sanitizeReturnPath(value: unknown): string | undefined {
-    if (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')) {
-        return value;
-    }
-    return undefined;
-}
-
-// ---- passport setup ----
-
-function verifyCallback(
-    _accessToken: string,
-    _refreshToken: string,
-    profile: passport.Profile,
-    done: (err: Error | null, user?: User | false) => void,
-): void {
-    const googleSub = profile.id;
-    const email = profile.emails?.[0]?.value ?? '';
-    const name = profile.displayName || '';
-    const avatar = profile.photos?.[0]?.value ?? '';
-
-    // Upsert user
-    let user = userStore.get(googleSub);
+    email: string;
+    name: string;
+    avatar: string;
+}): User {
+    let user = userStore.get(profile.googleSub);
     if (!user) {
         user = {
             id: crypto.randomUUID(),
-            email,
-            name,
-            avatar,
-            role: 'User',
+            email: profile.email,
+            name: profile.name,
+            avatar: profile.avatar,
+            role: "User",
             groups: [],
-            googleSub,
         };
-        userStore.set(googleSub, user);
+        userStore.set(profile.googleSub, user);
+    }
+    return user;
+}
+
+export function createSession(userId: string): string {
+    const sessionId = crypto.randomUUID();
+    sessionStore.set(sessionId, { userId, createdAt: Date.now() });
+    return sessionId;
+}
+
+export function getSessionUser(sessionId: string): User | null {
+    const entry = sessionStore.get(sessionId);
+    if (!entry) return null;
+    for (const user of userStore.values()) {
+        if (user.id === entry.userId) return user;
+    }
+    return null;
+}
+
+export function destroySession(sessionId: string): void {
+    sessionStore.delete(sessionId);
+}
+
+// ── Session middleware ────────────────────────────────
+
+function sessionMiddleware(): (req: Request, _res: Response, next: NextFunction) => void {
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        const cookies = parseCookies(req.headers.cookie);
+        const sessionId = cookies[SESSION_COOKIE];
+        if (sessionId) {
+            const user = getSessionUser(sessionId);
+            if (user) {
+                req.user = user;
+                req.sessionId = sessionId;
+            }
+        }
+        next();
+    };
+}
+
+// ── Router factory ────────────────────────────────────
+
+export interface AuthRouterOptions {
+    googleClientId?: string;
+    googleClientSecret?: string;
+    googleCallbackUrl?: string;
+    /** For testing: bypass OAuth and use this mock profile. */
+    mockUser?: {
+        googleSub: string;
+        email: string;
+        name: string;
+        avatar: string;
+    };
+}
+
+export function createAuthRouter(options: AuthRouterOptions): Router {
+    const router = Router();
+
+    // Session middleware runs first on all auth routes
+    router.use(sessionMiddleware());
+
+    const cookieOptions = {
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax" as const,
+        maxAge: SESSION_MAX_AGE_MS,
+        path: "/",
+    };
+
+    if (options.mockUser) {
+        // ── Mock OAuth2 flow (for testing) ────────────
+        const mock = options.mockUser;
+
+        router.get("/google", (_req, res) => {
+            res.redirect("/api/auth/google/callback?mock=1");
+        });
+
+        router.get("/google/callback", (req, res) => {
+            if (req.query.mock !== "1") {
+                return res.redirect("/login?error=auth_failed");
+            }
+            const user = findOrCreateUser(mock);
+            const sessionId = createSession(user.id);
+            res.cookie(SESSION_COOKIE, sessionId, cookieOptions);
+            res.redirect("/");
+        });
+    } else if (options.googleClientId && options.googleClientSecret && options.googleCallbackUrl) {
+        // ── Real Google OAuth2 flow ───────────────────
+        passport.use(
+            new GoogleStrategy(
+                {
+                    clientID: options.googleClientId,
+                    clientSecret: options.googleClientSecret,
+                    callbackURL: options.googleCallbackUrl,
+                },
+                (
+                    _accessToken: string,
+                    _refreshToken: string,
+                    profile: {
+                        id: string;
+                        displayName: string;
+                        emails?: Array<{ value: string }>;
+                        photos?: Array<{ value: string }>;
+                    },
+                    done: (err: Error | null, user?: User) => void,
+                ) => {
+                    try {
+                        const user = findOrCreateUser({
+                            googleSub: profile.id,
+                            email: profile.emails?.[0]?.value ?? "",
+                            name: profile.displayName,
+                            avatar: profile.photos?.[0]?.value ?? "",
+                        });
+                        done(null, user);
+                    } catch (err) {
+                        done(err as Error);
+                    }
+                },
+            ),
+        );
+
+        router.get(
+            "/google",
+            passport.authenticate("google", {
+                scope: ["profile", "email"],
+            }),
+        );
+
+        router.get(
+            "/google/callback",
+            passport.authenticate("google", {
+                failureRedirect: "/login?error=auth_failed",
+                session: false,
+            }),
+            (req, res) => {
+                const user = req.user as User;
+                const sessionId = createSession(user.id);
+                res.cookie(SESSION_COOKIE, sessionId, cookieOptions);
+                res.redirect("/");
+            },
+        );
     }
 
-    done(null, user);
-}
+    // ── Common routes (available regardless of mode) ──
 
-// ---- session middleware ----
-
-export function createSessionMiddleware(): RequestHandler {
-    return session({
-        secret: process.env.SESSION_SECRET || 'sora-dev-secret-change-me',
-        resave: false,
-        saveUninitialized: false,
-        genid: () => crypto.randomUUID(),
-        cookie: {
-            httpOnly: true,
-            secure: false, // local dev is HTTP
-            sameSite: 'lax',
-            maxAge: 24 * 60 * 60 * 1000, // 24 hours
-            path: '/',
-        },
-        store: new session.MemoryStore(),
-    }) as unknown as RequestHandler;
-}
-
-// ---- strategy registration (testable) ----
-
-/**
- * Register a Google strategy. Called automatically for the real strategy
- * when GOOGLE_CLIENT_ID is set, or by tests to inject a mock.
- */
-export function registerGoogleStrategy(strategy: passport.Strategy): void {
-    passport.use('google', strategy);
-}
-
-export function isGoogleConfigured(): boolean {
-    return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-}
-
-function registerRealGoogleStrategy(): void {
-    // passport-oauth2 throws if clientID is empty, so only register with real
-    // credentials. When unconfigured, the /api/auth/google route returns 503.
-    if (!isGoogleConfigured()) return;
-    registerGoogleStrategy(
-        new GoogleStrategy(
-            {
-                clientID: process.env.GOOGLE_CLIENT_ID!,
-                clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-                callbackURL:
-                    process.env.GOOGLE_CALLBACK_URL ||
-                    'http://localhost:3000/api/auth/google/callback',
-            },
-            verifyCallback,
-        ),
-    );
-}
-
-export { verifyCallback };
-
-export function createAuthRouter(): Router {
-    // Init passport
-    passport.serializeUser((user, done) => {
-        done(null, (user as User).id);
+    router.get("/session", (req, res) => {
+        if (req.user) {
+            res.json({ ok: true, user: req.user });
+        } else {
+            res.status(401).json({ ok: false, error: "Unauthorized" });
+        }
     });
 
-    passport.deserializeUser((id: string, done) => {
-        for (const u of userStore.values()) {
-            if (u.id === id) return done(null, u);
+    router.post("/logout", (req, res) => {
+        if (req.sessionId) {
+            destroySession(req.sessionId);
         }
-        done(null, null);
-    });
-
-    registerRealGoogleStrategy();
-
-    const router = createRouter();
-
-    // Middleware: init passport on this router
-    router.use(passport.initialize() as RequestHandler);
-    router.use(passport.session() as RequestHandler);
-
-    // GET /api/auth/google — start Google OAuth2
-    router.get('/api/auth/google', (req, res, next) => {
-        if (!isGoogleConfigured()) {
-            return res.status(503).json({ ok: false, error: 'Google OAuth is not configured' });
-        }
-        const returnTo = sanitizeReturnPath(req.query.return);
-        if (returnTo) req.session.returnTo = returnTo;
-        next();
-    }, passport.authenticate('google', {
-        scope: ['profile', 'email'],
-    }) as RequestHandler);
-
-    // GET /api/auth/google/callback — Google OAuth2 callback
-    router.get(
-        '/api/auth/google/callback',
-        passport.authenticate('google', {
-            failureRedirect: '/login?error=auth_failed',
-            // Preserve req.session.returnTo (set at /api/auth/google) across the
-            // session regeneration that passport performs on login.
-            keepSessionInfo: true,
-            successReturnToOrRedirect: '/',
-        }) as RequestHandler,
-    );
-
-    // GET /api/auth/session — return current user
-    router.get('/api/auth/session', (req, res) => {
-        if (req.isAuthenticated()) {
-            const user = req.user as User;
-            return res.json({
-                ok: true,
-                user: {
-                    id: user.id,
-                    email: user.email,
-                    name: user.name,
-                    avatar: user.avatar,
-                    role: user.role,
-                    groups: user.groups,
-                },
-            });
-        }
-        res.status(401).json({ ok: false, error: 'Unauthorized' });
-    });
-
-    // POST /api/auth/logout — destroy session
-    router.post('/api/auth/logout', (req, res, next) => {
-        req.logout((err) => {
-            if (err) return next(err);
-            req.session.destroy((err2) => {
-                if (err2) return next(err2);
-                res.clearCookie('connect.sid', { path: '/' });
-                res.json({ ok: true });
-            });
-        });
+        res.clearCookie(SESSION_COOKIE, { path: "/" });
+        res.json({ ok: true });
     });
 
     return router;
