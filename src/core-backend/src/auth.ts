@@ -10,7 +10,7 @@ export interface User {
     id: string;
     email: string;
     name: string;
-    avatar: string;
+    avatarUrl: string;
     role: string;
     groups: string[];
 }
@@ -59,7 +59,7 @@ export function findOrCreateUser(profile: {
     googleSub: string;
     email: string;
     name: string;
-    avatar: string;
+    avatarUrl: string;
 }): User {
     let user = userStore.get(profile.googleSub);
     if (!user) {
@@ -67,7 +67,7 @@ export function findOrCreateUser(profile: {
             id: crypto.randomUUID(),
             email: profile.email,
             name: profile.name,
-            avatar: profile.avatar,
+            avatarUrl: profile.avatarUrl,
             role: "User",
             groups: [],
         };
@@ -123,7 +123,7 @@ export interface AuthRouterOptions {
         googleSub: string;
         email: string;
         name: string;
-        avatar: string;
+        avatarUrl: string;
     };
 }
 
@@ -183,7 +183,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
                             googleSub: profile.id,
                             email: profile.emails?.[0]?.value ?? "",
                             name: profile.displayName,
-                            avatar: profile.photos?.[0]?.value ?? "",
+                            avatarUrl: profile.photos?.[0]?.value ?? "",
                         });
                         done(null, user);
                     } catch (err) {

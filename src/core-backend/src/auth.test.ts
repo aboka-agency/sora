@@ -8,7 +8,7 @@ const MOCK_USER = {
     googleSub: "google-12345",
     email: "ada@example.com",
     name: "Ada Lovelace",
-    avatar: "https://lh3.googleusercontent.com/a/photo.jpg",
+    avatarUrl: "https://lh3.googleusercontent.com/a/photo.jpg",
 };
 
 let server: Server;
@@ -78,7 +78,7 @@ describe("Mock Google OAuth2 flow", () => {
                 id: string;
                 email: string;
                 name: string;
-                avatar: string;
+                avatarUrl: string;
                 role: string;
                 groups: string[];
             };
@@ -86,7 +86,7 @@ describe("Mock Google OAuth2 flow", () => {
         assert.strictEqual(body.ok, true);
         assert.strictEqual(body.user.email, MOCK_USER.email);
         assert.strictEqual(body.user.name, MOCK_USER.name);
-        assert.strictEqual(body.user.avatar, MOCK_USER.avatar);
+        assert.strictEqual(body.user.avatarUrl, MOCK_USER.avatarUrl);
         assert.ok(typeof body.user.id === "string", "user.id should be a string");
     });
 
