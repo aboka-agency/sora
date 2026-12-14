@@ -46,6 +46,9 @@ spec:
               if [ -z "$DATA_REPO_URL" ]; then
                 exit 0
               fi
+              if [ -d /workspace/data-project/.git ]; then
+                exit 0
+              fi
               if [ -f /root/.ssh/id_rsa ]; then
                 chmod 700 /root/.ssh
                 export GIT_SSH_COMMAND="ssh -i /root/.ssh/id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
@@ -139,7 +142,8 @@ spec:
               mountPath: /tmp
       volumes:
         - name: workspace
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: {{ .Values.vscodeServer.pvcName | default "vscode-server-workspace" }}
         - name: user-data
           emptyDir: {}
         - name: tmp

@@ -17,6 +17,9 @@ vscodeServer:
   dataRepoBranch: main
   dataRepoSshKeySecretName: data-repo-ssh-key
   dataRepoTokenSecretName: ""
+  storage: 5Gi
+  storageClassName: ""
+  pvcName: vscode-server-workspace
 
 ingress:
   host: sora.local
