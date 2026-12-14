@@ -1,0 +1,67 @@
+{{- /*
+AI Gateway NetworkPolicy — restricts ingress to Core Backend only,
+and egress to allowed upstream LLM hosts (OpenRouter, LiteLLM).
+
+IMPORTANT: Flannel (used by k3d) does NOT support FQDN-based egress rules.
+In production on GKE with a CNI that supports FQDN rules (e.g., Calico,
+Cilium), replace the ipBlock with FQDN-based rules targeting:
+  - api.openrouter.ai
+  - api.litellm.ai
+For now we allow egress to any external IP on port 443, excluding private
+and cluster IP ranges as a reasonable approximation.
+
+NetworkPolicies are additive — this policy works alongside the global
+sora-default-deny and ai-gateway-egress policies if networkPolicy.enabled=true.
+*/ -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-gateway
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: ai-gateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow inbound only from Core Backend on the gateway port.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: core-backend
+      ports:
+        - protocol: TCP
+          port: {{ .Values.aiGateway.port }}
+  egress:
+    # DNS queries to the cluster DNS service (needed to resolve upstream hosts).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # HTTPS to external APIs (OpenRouter: api.openrouter.ai, LiteLLM: api.litellm.ai).
+    # TODO: When CNI supports FQDN-based egress rules, replace with:
+    #   - to:
+    #       - fqdn: api.openrouter.ai
+    #       - fqdn: api.litellm.ai
+    #     ports:
+    #       - protocol: TCP
+    #         port: 443
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

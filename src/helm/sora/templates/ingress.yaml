@@ -1,106 +1,80 @@
+{{- /*
+Single Ingress with path-based routing for all external-facing services.
+
+Routing:
+  /         → landing          (static landing page)
+  /api/     → core-backend     (REST API)
+  /coder/   → code-server      (browser VS Code, WebSocket)
+  /chat/    → chatbt           (Assistant Chatbot, WebSocket streaming)
+
+TLS is conditional on .Values.ingress.tls.enabled.
+When TLS is enabled, cert-manager annotations are added for automatic
+certificate provisioning.
+*/ -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: sora
   labels:
-    app.kubernetes.io/name: sora
+    {{- include "sora.labels" . | nindent 4 }}
   annotations:
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    # WebSocket support for code-server and chatbot streaming.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ .Values.ingress.proxyReadTimeout | default "3600" | quote }}
+    nginx.ingress.kubernetes.io/proxy-send-timeout: {{ .Values.ingress.proxySendTimeout | default "3600" | quote }}
+    nginx.ingress.kubernetes.io/proxy-buffering: {{ .Values.ingress.proxyBuffering | default "off" | quote }}
+    {{- if .Values.ingress.whitelistSourceRange }}
+    # Source-range allowlisting (e.g., VPN CIDR).
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ .Values.ingress.whitelistSourceRange | quote }}
+    {{- end }}
+    {{- if .Values.ingress.tls.enabled }}
+    # cert-manager TLS certificate provisioning.
+    cert-manager.io/{{ .Values.ingress.tls.certManager.issuerKind | lower }}: {{ .Values.ingress.tls.certManager.issuerName }}
+    {{- end }}
 spec:
-  ingressClassName: nginx
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
   rules:
-    - host: {{ .Values.ingress.host }}
+    {{- $hosts := list .Values.ingress.host }}
+    {{- if .Values.ingress.extraHosts }}
+    {{- $hosts = concat $hosts .Values.ingress.extraHosts }}
+    {{- end }}
+    {{- range $host := $hosts }}
+    - host: {{ $host }}
       http:
         paths:
+          # Core Backend API — must come before / for correct route precedence.
           - path: /api
             pathType: Prefix
             backend:
               service:
                 name: core-backend
                 port:
-                  number: 3000
-          - path: /coder/
+                  number: {{ $.Values.coreBackend.port }}
+          - path: /coder
             pathType: Prefix
             backend:
               service:
-                name: core-backend
+                name: code-server
                 port:
-                  number: 3000
-          - path: /development/
+                  number: {{ $.Values.codeServer.port }}
+          - path: /chat
             pathType: Prefix
             backend:
               service:
-                name: landing
+                name: chatbt
                 port:
-                  number: 80
+                  number: {{ $.Values.chatbt.port }}
+          # Landing page — static entry point. Catch-all / must be last.
           - path: /
             pathType: Prefix
             backend:
               service:
                 name: landing
                 port:
-                  number: 80
-    - host: localhost
-      http:
-        paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: core-backend
-                port:
-                  number: 3000
-          - path: /coder/
-            pathType: Prefix
-            backend:
-              service:
-                name: core-backend
-                port:
-                  number: 3000
-          - path: /development/
-            pathType: Prefix
-            backend:
-              service:
-                name: landing
-                port:
-                  number: 80
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: landing
-                port:
-                  number: 80
-    - host: sora.127.0.0.1.nip.io
-      http:
-        paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: core-backend
-                port:
-                  number: 3000
-          - path: /coder/
-            pathType: Prefix
-            backend:
-              service:
-                name: core-backend
-                port:
-                  number: 3000
-          - path: /development/
-            pathType: Prefix
-            backend:
-              service:
-                name: landing
-                port:
-                  number: 80
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: landing
-                port:
-                  number: 80
+                  number: {{ $.Values.landing.port }}
+    {{- end }}

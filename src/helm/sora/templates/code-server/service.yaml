@@ -1,0 +1,21 @@
+{{- /*
+Code Server Service — cluster-internal, exposed through Ingress at /coder/.
+Requires WebSocket support on the Ingress for the browser-based editor.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: code-server
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: code-server
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.codeServer.port }}
+      targetPort: {{ .Values.codeServer.port }}
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: sora
+    app.kubernetes.io/component: code-server

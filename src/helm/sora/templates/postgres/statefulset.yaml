@@ -1,0 +1,140 @@
+{{- /*
+Postgres StatefulSet — single-replica, non-spot, with migration init container.
+This is the sole stateful workload. It runs on standard (non-spot) nodes
+because data loss on spot preemption is unacceptable.
+
+The init container runs "npx node-pg-migrate up" before the Postgres pod
+starts accepting connections.
+*/ -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sora-postgres
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: sora-postgres
+  replicas: {{ .Values.postgres.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+      app.kubernetes.io/component: postgres
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres
+    spec:
+      {{- /* Postgres must NOT run on spot nodes. Standard node only. */}}
+      {{- include "sora.standardAffinity" . | nindent 6 }}
+      {{- /* Do NOT tolerate the spot taint — this forces scheduling onto untainted (standard) nodes. */}}
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        {{- toYaml .Values.postgres.podSecurityContext | nindent 8 }}
+      {{- if .Values.postgres.migrations.enabled }}
+      initContainers:
+        - name: db-migrate
+          image: {{ include "sora.image" (dict "root" . "component" .Values.postgres.migrations) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.postgres.migrations) }}
+          command: {{ .Values.postgres.migrations.command | toJson }}
+          env:
+            - name: DATABASE_URL
+              value: {{ include "sora.databaseUrl" . | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | default "sora-postgres" }}
+                  key: password
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      {{- end }}
+      containers:
+        - name: postgres
+          image: {{ include "sora.image" (dict "root" . "component" .Values.postgres) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.postgres) }}
+          ports:
+            - name: postgresql
+              containerPort: {{ .Values.postgres.port }}
+              protocol: TCP
+          env:
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.database | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.postgres.user | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | default "sora-postgres" }}
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          securityContext:
+            {{- toYaml .Values.postgres.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          {{- with .Values.postgres.probes }}
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ $.Values.postgres.user }}
+            initialDelaySeconds: {{ .startup.initialDelaySeconds }}
+            periodSeconds: {{ .startup.periodSeconds }}
+            failureThreshold: {{ .startup.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ $.Values.postgres.user }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - {{ $.Values.postgres.user }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "sora.labels" . | nindent 10 }}
+          app.kubernetes.io/component: postgres
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+        {{- if .Values.postgres.storageClassName }}
+        storageClassName: {{ .Values.postgres.storageClassName }}
+        {{- end }}

@@ -1,0 +1,21 @@
+{{- /*
+AI Gateway Service — cluster-internal, proxied by Core Backend.
+Not exposed directly through the Ingress.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-gateway
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-gateway
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.aiGateway.port }}
+      targetPort: {{ .Values.aiGateway.port }}
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: sora
+    app.kubernetes.io/component: ai-gateway

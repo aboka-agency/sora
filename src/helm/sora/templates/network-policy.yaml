@@ -1,0 +1,98 @@
+{{- /*
+NetworkPolicy — restricts pod-to-pod and egress traffic across the Sora namespace.
+
+Design:
+  1. Default-deny all ingress to Sora pods (except from the ingress controller).
+  2. Default-deny all egress from Sora pods (except DNS, Postgres, AI Gateway).
+  3. AI Gateway has an additional policy allowing egress to external
+     HTTPS (OpenRouter, LiteLLM) — non-cluster IPs only.
+
+This enforces:
+  - No pod can receive traffic except through the Ingress Controller.
+  - No pod can reach the internet except AI Gateway (which proxies LLM requests).
+  - Pods can communicate internally with Postgres and AI Gateway as needed.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sora-default-deny
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+  policyTypes:
+    - Ingress
+    - Egress
+  # Allow ingress only from the ingress controller.
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.controller.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.controller.podLabels | nindent 14 }}
+  # Allow egress only to essential internal destinations and DNS.
+  egress:
+    # DNS queries to the cluster DNS service.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Postgres database.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: postgres
+      ports:
+        - protocol: TCP
+          port: {{ .Values.postgres.port }}
+    # AI Gateway (all components may call it).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: ai-gateway
+      ports:
+        - protocol: TCP
+          port: {{ .Values.aiGateway.port }}
+---
+{{/*
+AI Gateway external egress — allows this specific pod to reach external
+HTTPS endpoints (OpenRouter, LiteLLM) while blocking internal cluster IP
+ranges from being reached externally.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-gateway-egress
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: ai-gateway
+  policyTypes:
+    - Egress
+  egress:
+    # Allow HTTPS to any non-private IP (external APIs).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+{{- end }}

@@ -1,0 +1,157 @@
+{{- /*
+Code Server Deployment — browser-based VS Code workspace.
+1 replica, non-spot (stateful with PVC), init container clones Git repo.
+Uses a PersistentVolumeClaim for workspace storage.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-server
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: code-server
+spec:
+  replicas: {{ .Values.codeServer.replicas }}
+  strategy:
+    type: Recreate  # RWO PVC can only attach to one pod at a time
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+      app.kubernetes.io/component: code-server
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: code-server
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- /* Code server should NOT run on spot (stateful with PVC). */}}
+      {{- if not .Values.codeServer.spot.enabled }}
+      {{- include "sora.standardAffinity" . | nindent 6 }}
+      {{- end }}
+      {{- if .Values.codeServer.spot.enabled }}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      {{- include "sora.spotAffinity" (dict "root" . "componentName" "code-server") | nindent 6 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.codeServer.podSecurityContext | nindent 8 }}
+      {{- if .Values.codeServer.dataRepoUrl }}
+      initContainers:
+        - name: clone-data-repo
+          image: {{ include "sora.image" (dict "root" . "component" .Values.codeServer.initContainer) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.codeServer.initContainer) }}
+          env:
+            - name: DATA_REPO_URL
+              value: {{ .Values.codeServer.dataRepoUrl | quote }}
+            - name: DATA_REPO_BRANCH
+              value: {{ .Values.codeServer.dataRepoBranch | quote }}
+            {{- if .Values.codeServer.existingTokenSecret }}
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.codeServer.existingTokenSecret | quote }}
+                  key: GITHUB_TOKEN
+            {{- end }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              mkdir -p /workspace/data-project
+              if [ -d /workspace/data-project/.git ]; then
+                echo "Repository already cloned, skipping."
+                exit 0
+              fi
+              if [ -f /root/.ssh/id_rsa ]; then
+                chmod 700 /root/.ssh
+                export GIT_SSH_COMMAND="ssh -i /root/.ssh/id_rsa -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+              elif [ -n "$GITHUB_TOKEN" ]; then
+                DATA_REPO_URL=$(echo "$DATA_REPO_URL" | sed -e "s|https://|https://${GITHUB_TOKEN}@|")
+              fi
+              git clone --depth=1 --branch "$DATA_REPO_BRANCH" "$DATA_REPO_URL" /workspace/data-project
+              chmod -R g+w /workspace/data-project
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            {{- toYaml .Values.codeServer.initContainer.resources | nindent 12 }}
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            {{- if .Values.codeServer.existingSshSecret }}
+            - name: repo-ssh-key
+              mountPath: /root/.ssh
+              readOnly: true
+            {{- end }}
+      {{- end }}
+      containers:
+        - name: code-server
+          image: {{ include "sora.image" (dict "root" . "component" .Values.codeServer) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.codeServer) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.codeServer.port }}
+              protocol: TCP
+          env:
+            - name: VSCODE_SERVER_PORT
+              value: {{ .Values.codeServer.port | quote }}
+            - name: DATA_REPO_URL
+              value: {{ .Values.codeServer.dataRepoUrl | quote }}
+            - name: DATA_REPO_BRANCH
+              value: {{ .Values.codeServer.dataRepoBranch | quote }}
+          securityContext:
+            {{- toYaml .Values.codeServer.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.codeServer.resources | nindent 12 }}
+          {{- with .Values.codeServer.probes }}
+          startupProbe:
+            httpGet:
+              path: {{ .startup.path }}
+              port: {{ $.Values.codeServer.port }}
+            initialDelaySeconds: {{ .startup.initialDelaySeconds }}
+            periodSeconds: {{ .startup.periodSeconds }}
+            failureThreshold: {{ .startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .readiness.path }}
+              port: {{ $.Values.codeServer.port }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .liveness.path }}
+              port: {{ $.Values.codeServer.port }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: user-data
+              mountPath: /home/coder
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: {{ .Values.codeServer.pvcName | default "code-server-workspace" }}
+        - name: user-data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        {{- if and .Values.codeServer.dataRepoUrl .Values.codeServer.existingSshSecret }}
+        - name: repo-ssh-key
+          secret:
+            secretName: {{ .Values.codeServer.existingSshSecret | quote }}
+            defaultMode: 0400
+            items:
+              - key: id_rsa
+                path: id_rsa
+        {{- end }}

@@ -1,0 +1,98 @@
+{{- /*
+Assistant Chatbot Deployment — NL→SQL via AI Gateway.
+1 replica (MVP), spot-tolerant. Receives questions, generates SQL via
+the AI Gateway, executes against BigQuery, and returns answers.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chatbt
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: chatbt
+spec:
+  replicas: {{ .Values.chatbt.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+      app.kubernetes.io/component: chatbt
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: chatbt
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- if .Values.chatbt.spot.enabled }}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      {{- include "sora.spotAffinity" (dict "root" . "componentName" "chatbt") | nindent 6 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.chatbt.podSecurityContext | nindent 8 }}
+      containers:
+        - name: chatbt
+          image: {{ include "sora.image" (dict "root" . "component" .Values.chatbt) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.chatbt) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.chatbt.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.chatbt.port | quote }}
+            - name: NODE_ENV
+              value: production
+            - name: AI_GATEWAY_URL
+              value: {{ printf "http://ai-gateway:%d" (int .Values.aiGateway.port) | quote }}
+            - name: DATABASE_URL
+              value: {{ include "sora.databaseUrl" . | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | default "sora-postgres" }}
+                  key: password
+            {{- if .Values.chatbt.existingSecret }}
+            - name: BIGQUERY_CREDENTIALS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.chatbt.existingSecret }}
+                  key: bigquery-credentials
+                  optional: true
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.chatbt.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.chatbt.resources | nindent 12 }}
+          {{- with .Values.chatbt.probes }}
+          startupProbe:
+            httpGet:
+              path: {{ .startup.path }}
+              port: {{ $.Values.chatbt.port }}
+            initialDelaySeconds: {{ .startup.initialDelaySeconds }}
+            periodSeconds: {{ .startup.periodSeconds }}
+            failureThreshold: {{ .startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .readiness.path }}
+              port: {{ $.Values.chatbt.port }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .liveness.path }}
+              port: {{ $.Values.chatbt.port }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

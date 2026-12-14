@@ -1,0 +1,97 @@
+{{- /*
+AI Gateway Deployment — proxies LLM requests to OpenRouter / LiteLLM.
+1 replica (MVP), spot-tolerant. Only this component has external egress
+via NetworkPolicy to reach allow-listed LLM API endpoints.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-gateway
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-gateway
+spec:
+  replicas: {{ .Values.aiGateway.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+      app.kubernetes.io/component: ai-gateway
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ai-gateway
+    spec:
+      terminationGracePeriodSeconds: 30
+      {{- if .Values.aiGateway.spot.enabled }}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      {{- include "sora.spotAffinity" (dict "root" . "componentName" "ai-gateway") | nindent 6 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.aiGateway.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ai-gateway
+          image: {{ include "sora.image" (dict "root" . "component" .Values.aiGateway) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.aiGateway) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.aiGateway.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ .Values.aiGateway.port | quote }}
+            - name: NODE_ENV
+              value: production
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.aiGateway.existingSecret }}
+                  key: openrouter-api-key
+                  optional: true
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.aiGateway.existingSecret }}
+                  key: litellm-api-key
+                  optional: true
+            - name: ALLOWED_UPSTREAM_HOSTS
+              value: {{ join "," .Values.aiGateway.allowedUpstreamHosts | quote }}
+            - name: RATE_LIMIT_PER_MINUTE
+              value: {{ .Values.aiGateway.rateLimitPerMinute | quote }}
+          securityContext:
+            {{- toYaml .Values.aiGateway.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.aiGateway.resources | nindent 12 }}
+          {{- with .Values.aiGateway.probes }}
+          startupProbe:
+            httpGet:
+              path: {{ .startup.path }}
+              port: {{ $.Values.aiGateway.port }}
+            initialDelaySeconds: {{ .startup.initialDelaySeconds }}
+            periodSeconds: {{ .startup.periodSeconds }}
+            failureThreshold: {{ .startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: {{ .readiness.path }}
+              port: {{ $.Values.aiGateway.port }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .liveness.path }}
+              port: {{ $.Values.aiGateway.port }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

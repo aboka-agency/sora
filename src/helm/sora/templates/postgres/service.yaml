@@ -1,0 +1,21 @@
+{{- /*
+Postgres Service — cluster-internal DNS: sora-postgres.<namespace>.svc.cluster.local
+Only pods within the cluster can reach this Service.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: sora-postgres
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgresql
+      port: {{ .Values.postgres.port }}
+      targetPort: {{ .Values.postgres.port }}
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: sora
+    app.kubernetes.io/component: postgres

@@ -1,0 +1,77 @@
+{{- /*
+dbt Runner Job — on-demand Kubernetes Job, triggered by the Core Backend.
+This is NOT a running pod; it is a Job template that the Core Backend
+can create programmatically via the Kubernetes API.
+
+The rendered Job here serves as a reference and can be used for manual
+triggers (`kubectl create job --from=cronjob/...` or direct applies).
+In production, the Core Backend creates Jobs dynamically using the
+same pod template.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-dbt-runner
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dbt-runner
+  annotations:
+    # This Job is a template; the Core Backend uses it as a reference.
+    helm.sh/resource-policy: keep
+spec:
+  ttlSecondsAfterFinished: {{ .Values.dbtRunner.ttlSecondsAfterFinished }}
+  backoffLimit: {{ .Values.dbtRunner.backoffLimit }}
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: dbt-runner
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      {{- /* dbt Runner is stateless and spot-tolerant */}}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.dbtRunner.podSecurityContext | nindent 8 }}
+      containers:
+        - name: dbt-runner
+          image: {{ include "sora.image" (dict "root" . "component" .Values.dbtRunner) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.dbtRunner) }}
+          {{- /* args are provided at job creation time by the Core Backend:
+               dbt parse, dbt run, dbt test, etc. */}}
+          args: ["dbt", "parse"]
+          env:
+            - name: DBT_PROFILES_DIR
+              value: /etc/dbt
+            - name: DBT_PROJECT_DIR
+              value: /dbt-project
+            - name: BIGQUERY_KEYFILE
+              value: /secrets/bigquery/key.json
+          securityContext:
+            {{- toYaml .Values.dbtRunner.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.dbtRunner.resources | nindent 12 }}
+          volumeMounts:
+            - name: dbt-project
+              mountPath: /dbt-project
+            - name: artefacts
+              mountPath: /artefacts
+            - name: bigquery-credentials
+              mountPath: /secrets/bigquery
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: dbt-project
+          emptyDir: {}
+        - name: artefacts
+          emptyDir: {}
+        - name: bigquery-credentials
+          secret:
+            secretName: {{ .Values.dbtRunner.existingSecret }}
+            defaultMode: 0400
+            items:
+              - key: bigquery-keyfile
+                path: key.json
+        - name: tmp
+          emptyDir: {}

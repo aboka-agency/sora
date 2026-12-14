@@ -1,0 +1,29 @@
+{{- /*
+cert-manager Issuer / ClusterIssuer — Let's Encrypt ACME certificate provisioning.
+
+Only created when .Values.certManager.enabled is true (production).
+Uses HTTP-01 challenge via the NGINX ingress controller.
+
+In local development, this is disabled — use plain HTTP or a self-signed cert.
+*/ -}}
+{{- if .Values.certManager.enabled }}
+apiVersion: cert-manager.io/v1
+kind: {{ .Values.certManager.issuerKind }}
+metadata:
+  name: {{ .Values.certManager.issuerName }}
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+spec:
+  acme:
+    # Let's Encrypt server (production or staging).
+    server: {{ .Values.certManager.acmeServer }}
+    # Contact email for certificate expiry notifications.
+    email: {{ .Values.certManager.email }}
+    # Secret where the ACME account private key is stored.
+    privateKeySecretRef:
+      name: {{ .Values.certManager.privateKeySecretRef }}
+    solvers:
+      - http01:
+          ingress:
+            class: {{ .Values.certManager.ingressClass }}
+{{- end }}

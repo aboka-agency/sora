@@ -1,16 +1,20 @@
+{{- /*
+Core Backend Service — cluster-internal HTTP API.
+*/ -}}
 apiVersion: v1
 kind: Service
 metadata:
   name: core-backend
   labels:
-    app.kubernetes.io/name: sora
+    {{- include "sora.labels" . | nindent 4 }}
     app.kubernetes.io/component: core-backend
 spec:
   type: ClusterIP
   ports:
     - name: http
-      port: 3000
-      targetPort: 3000
+      port: {{ .Values.coreBackend.port }}
+      targetPort: {{ .Values.coreBackend.port }}
       protocol: TCP
   selector:
+    app.kubernetes.io/name: sora
     app.kubernetes.io/component: core-backend

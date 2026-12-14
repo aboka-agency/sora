@@ -1,0 +1,185 @@
+# =============================================================================
+# Sora Platform — Local Development Overrides (k3d / kind)
+# =============================================================================
+# Usage:
+#   helm template sora ./src/helm/sora -f src/helm/sora/values-local.yaml
+#   helm install sora ./src/helm/sora -f src/helm/sora/values-local.yaml
+#
+# Cluster requirements:
+#   - k3d cluster with ingress on port 7272:
+#       k3d cluster create sora-local --port 7272:80@loadbalancer
+#   - /etc/hosts: 127.0.0.1 sora.local
+#   - Ingress controller: nginx
+
+# -----------------------------------------------------------------------------
+# Global overrides
+# -----------------------------------------------------------------------------
+global:
+  # Local images are built and tagged with "sora-<service>:dev" by default.
+  imageRegistry: ""
+  # Always pull locally-built images.
+  imagePullPolicy: IfNotPresent
+
+# -----------------------------------------------------------------------------
+# Postgres — local dev settings
+# -----------------------------------------------------------------------------
+postgres:
+  image:
+    repository: postgres
+    tag: "16-alpine"
+  # Minimal storage for local dev.
+  storage: 1Gi
+  # No existing secret in dev — chart creates one with a random password.
+  existingSecret: ""
+  # Lower resource requests for local dev.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  migrations:
+    enabled: true
+    image:
+      repository: sora-core-backend
+      tag: dev
+
+# -----------------------------------------------------------------------------
+# Core Backend — local dev settings
+# -----------------------------------------------------------------------------
+coreBackend:
+  image:
+    repository: sora-core-backend
+    tag: dev
+  replicas: 1
+  spot:
+    enabled: false  # local clusters don't have spot nodes
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Platform UI — local dev settings
+# -----------------------------------------------------------------------------
+platformUi:
+  image:
+    repository: sora-platform-ui
+    tag: dev
+  replicas: 1
+  spot:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# -----------------------------------------------------------------------------
+# AI Gateway — local dev settings
+# -----------------------------------------------------------------------------
+aiGateway:
+  image:
+    repository: sora-ai-gateway
+    tag: dev
+  replicas: 1
+  spot:
+    enabled: false
+  # Local dev: same secret for both keys (single secret for simplicity).
+  openrouterApiKeySecretName: sora-ai-gateway
+  litellmApiKeySecretName: sora-ai-gateway
+  allowedUpstreamHosts:
+    - api.openrouter.ai
+    - api.litellm.ai
+  rateLimitPerMinute: 60
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Chatbot — local dev settings
+# -----------------------------------------------------------------------------
+chatbt:
+  image:
+    repository: sora-chatbt
+    tag: dev
+  replicas: 1
+  spot:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Code Server — local dev settings
+# -----------------------------------------------------------------------------
+codeServer:
+  image:
+    repository: sora-vscode-server
+    tag: dev
+  replicas: 1
+  spot:
+    enabled: false
+  storage: 2Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+# -----------------------------------------------------------------------------
+# dbt Runner — local dev settings
+# -----------------------------------------------------------------------------
+dbtRunner:
+  image:
+    repository: sora-dbt-runner
+    tag: dev
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+# -----------------------------------------------------------------------------
+# Ingress — local dev: HTTP only at sora.local
+# -----------------------------------------------------------------------------
+ingress:
+  host: sora.local
+  extraHosts:
+    - localhost
+    - sora.127.0.0.1.nip.io
+  className: nginx
+  tls:
+    # Local dev: HTTP only, no TLS.
+    # Set to true and provide a self-signed cert if you need TLS locally.
+    enabled: false
+  whitelistSourceRange: ""
+  controller:
+    namespace: ingress-nginx
+    podLabels:
+      app.kubernetes.io/name: ingress-nginx
+
+# -----------------------------------------------------------------------------
+# NetworkPolicy — disable in local dev (k3d/kind may not support it)
+# -----------------------------------------------------------------------------
+networkPolicy:
+  enabled: false
+
+# -----------------------------------------------------------------------------
+# cert-manager — disabled in local dev
+# -----------------------------------------------------------------------------
+certManager:
+  enabled: false

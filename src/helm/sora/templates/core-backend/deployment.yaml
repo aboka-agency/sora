@@ -1,82 +1,121 @@
+{{- /*
+Core Backend Deployment — Node.js 22, handles auth, settings, access, usage.
+Spot-tolerant with 2+ replicas for resilience.
+*/ -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: core-backend
   labels:
-    app.kubernetes.io/name: sora
+    {{- include "sora.labels" . | nindent 4 }}
     app.kubernetes.io/component: core-backend
 spec:
   replicas: {{ .Values.coreBackend.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
+      app.kubernetes.io/name: sora
       app.kubernetes.io/component: core-backend
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: sora
+        {{- include "sora.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: core-backend
     spec:
+      terminationGracePeriodSeconds: 30
+      {{- if .Values.coreBackend.spot.enabled }}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      {{- include "sora.spotAffinity" (dict "root" . "componentName" "core-backend") | nindent 6 }}
+      {{- end }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 1001
-        runAsGroup: 1001
-        fsGroup: 1001
+        {{- toYaml .Values.coreBackend.podSecurityContext | nindent 8 }}
       containers:
         - name: core-backend
-          image: {{ .Values.coreBackend.image }}
-          imagePullPolicy: IfNotPresent
+          image: {{ include "sora.image" (dict "root" . "component" .Values.coreBackend) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.coreBackend) }}
           ports:
             - name: http
-              containerPort: 3000
+              containerPort: {{ .Values.coreBackend.port }}
               protocol: TCP
           env:
             - name: PORT
-              value: "3000"
+              value: {{ .Values.coreBackend.port | quote }}
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              value: {{ .Values.coreBackend.databaseUrl | default (include "sora.databaseUrl" .) | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret | default "sora-postgres" }}
+                  key: password
             - name: SESSION_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: sora-core-backend
+                  name: {{ .Values.coreBackend.existingSecret }}
                   key: session-secret
-          envFrom:
-            # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_CALLBACK_URL
-            # are injected from a Secret created from the repo-root .env file:
-            #   kubectl create secret generic sora-core-backend-env --from-env-file=.env
-            # Optional: the pod still starts (auth returns 503) when the secret
-            # is absent, instead of crashing with "Unknown authentication strategy".
-            - secretRef:
-                name: sora-core-backend-env
-                optional: true
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.coreBackend.existingSecret }}
+                  key: google-client-id
+                  optional: true
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.coreBackend.existingSecret }}
+                  key: google-client-secret
+                  optional: true
+            - name: GOOGLE_CALLBACK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.coreBackend.existingSecret }}
+                  key: google-callback-url
+                  optional: true
+            {{- if .Values.coreBackend.existingConfigMap }}
+            - name: AI_GATEWAY_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.coreBackend.existingConfigMap }}
+                  key: ai-gateway-url
+                  optional: true
+            - name: CHATBT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.coreBackend.existingConfigMap }}
+                  key: chatbt-url
+                  optional: true
+            {{- end }}
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
+            {{- toYaml .Values.coreBackend.containerSecurityContext | nindent 12 }}
           resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              memory: 256Mi
+            {{- toYaml .Values.coreBackend.resources | nindent 12 }}
+          {{- with .Values.coreBackend.probes }}
           startupProbe:
             httpGet:
-              path: /healthz
-              port: 3000
-            initialDelaySeconds: 2
-            periodSeconds: 5
-            failureThreshold: 12
+              path: {{ .startup.path }}
+              port: {{ $.Values.coreBackend.port }}
+            initialDelaySeconds: {{ .startup.initialDelaySeconds }}
+            periodSeconds: {{ .startup.periodSeconds }}
+            failureThreshold: {{ .startup.failureThreshold }}
           readinessProbe:
             httpGet:
-              path: /healthz
-              port: 3000
-            initialDelaySeconds: 2
-            periodSeconds: 5
+              path: {{ .readiness.path }}
+              port: {{ $.Values.coreBackend.port }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
           livenessProbe:
             httpGet:
-              path: /healthz
-              port: 3000
-            initialDelaySeconds: 15
-            periodSeconds: 20
+              path: {{ .liveness.path }}
+              port: {{ $.Values.coreBackend.port }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

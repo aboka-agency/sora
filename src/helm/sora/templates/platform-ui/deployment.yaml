@@ -1,0 +1,72 @@
+{{- /*
+Platform UI Deployment — nginx serving the React SPA static assets.
+Spot-tolerant with 2 replicas.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-ui
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: platform-ui
+spec:
+  replicas: {{ .Values.platformUi.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sora
+      app.kubernetes.io/component: platform-ui
+  template:
+    metadata:
+      labels:
+        {{- include "sora.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: platform-ui
+    spec:
+      terminationGracePeriodSeconds: 10
+      {{- if .Values.platformUi.spot.enabled }}
+      {{- include "sora.spotTolerations" . | nindent 6 }}
+      {{- include "sora.spotAffinity" (dict "root" . "componentName" "platform-ui") | nindent 6 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.platformUi.podSecurityContext | nindent 8 }}
+      containers:
+        - name: nginx
+          image: {{ include "sora.image" (dict "root" . "component" .Values.platformUi) }}
+          imagePullPolicy: {{ include "sora.imagePullPolicy" (dict "root" . "component" .Values.platformUi) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.platformUi.port }}
+              protocol: TCP
+          securityContext:
+            {{- toYaml .Values.platformUi.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.platformUi.resources | nindent 12 }}
+          {{- with .Values.platformUi.probes }}
+          readinessProbe:
+            httpGet:
+              path: {{ .readiness.path }}
+              port: {{ $.Values.platformUi.port }}
+            initialDelaySeconds: {{ .readiness.initialDelaySeconds }}
+            periodSeconds: {{ .readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .liveness.path }}
+              port: {{ $.Values.platformUi.port }}
+            initialDelaySeconds: {{ .liveness.initialDelaySeconds }}
+            periodSeconds: {{ .liveness.periodSeconds }}
+            failureThreshold: {{ .liveness.failureThreshold }}
+          {{- end }}
+          volumeMounts:
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /run
+      volumes:
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}

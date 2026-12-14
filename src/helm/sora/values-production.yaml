@@ -1,0 +1,201 @@
+# =============================================================================
+# Sora Platform — Production Overrides (GKE, europe-central2)
+# =============================================================================
+# Usage:
+#   helm template sora ./src/helm/sora -f src/helm/sora/values-production.yaml
+#   helm install sora ./src/helm/sora -f src/helm/sora/values-production.yaml
+#
+# Cluster requirements:
+#   - GKE cluster in europe-central2 with:
+#     - Standard node pool (capacity-type: on-demand) for Postgres.
+#     - Spot node pool (capacity-type: spot, taint spot=true:NoSchedule)
+#       for stateless workloads.
+#   - cert-manager installed with CRDs.
+#   - NGINX ingress controller installed.
+#   - DNS A record: sora.aboka.agency → load balancer IP.
+
+# -----------------------------------------------------------------------------
+# Global overrides
+# -----------------------------------------------------------------------------
+global:
+  # TODO: replace with actual GCR / Artifact Registry
+  imageRegistry: europe-central2-docker.pkg.dev/sora-prod/sora
+  imagePullPolicy: IfNotPresent
+
+# -----------------------------------------------------------------------------
+# Postgres — production: standard (non-spot) node pool, 10Gi storage
+# -----------------------------------------------------------------------------
+postgres:
+  # TODO: pin PostgreSQL image by digest for production
+  image:
+    repository: postgres
+    tag: "16-alpine"
+  storage: 10Gi
+  # storageClassName should match a zone-redundant, network-attached storage class.
+  storageClassName: ""
+  # In production, the password comes from an existing Secret managed outside Helm.
+  existingSecret: sora-postgres
+  migrations:
+    enabled: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Core Backend — production: 2 replicas, spot-tolerant
+# -----------------------------------------------------------------------------
+coreBackend:
+  # TODO: pin image by digest for production
+  image:
+    repository: core-backend
+    tag: latest
+  replicas: 2
+  # Secrets managed externally (e.g., SealedSecrets or ExternalSecrets).
+  existingSecret: sora-core-backend
+  spot:
+    enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Platform UI — production: 2 replicas, spot-tolerant
+# -----------------------------------------------------------------------------
+platformUi:
+  # TODO: pin image by digest for production
+  image:
+    repository: platform-ui
+    tag: latest
+  replicas: 2
+  spot:
+    enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# -----------------------------------------------------------------------------
+# AI Gateway — production: 1 replica (MVP), spot-tolerant
+# -----------------------------------------------------------------------------
+aiGateway:
+  # TODO: pin image by digest for production
+  image:
+    repository: ai-gateway
+    tag: latest
+  replicas: 1
+  existingSecret: sora-ai-gateway
+  spot:
+    enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Chatbot — production: 1 replica (MVP), spot-tolerant
+# -----------------------------------------------------------------------------
+chatbt:
+  # TODO: pin image by digest for production
+  image:
+    repository: chatbt
+    tag: latest
+  replicas: 1
+  existingSecret: sora-chatbt
+  spot:
+    enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Code Server — production: 1 replica, standard (non-spot), PVC-backed
+# -----------------------------------------------------------------------------
+codeServer:
+  # TODO: pin image by digest for production
+  image:
+    repository: code-server
+    tag: latest
+  replicas: 1
+  spot:
+    enabled: false
+  storage: 5Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+      ephemeral-storage: 1Gi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+      ephemeral-storage: 4Gi
+
+# -----------------------------------------------------------------------------
+# dbt Runner — production: spot-tolerant Job
+# -----------------------------------------------------------------------------
+dbtRunner:
+  # TODO: pin image by digest for production
+  image:
+    repository: dbt-runner
+    tag: latest
+  existingSecret: sora-dbt
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 3
+
+# -----------------------------------------------------------------------------
+# Ingress — production: TLS enabled, cert-manager, source-range allowlisting
+# -----------------------------------------------------------------------------
+ingress:
+  host: sora.aboka.agency
+  className: nginx
+  tls:
+    enabled: true
+    secretName: sora-tls
+    certManager:
+      issuerName: letsencrypt-prod
+      issuerKind: ClusterIssuer
+  # Source-range allowlisting — restrict to VPN CIDR if VPN access is required.
+  # Leave empty to allow all HTTPS traffic (defended by OAuth at application level).
+  whitelistSourceRange: ""
+  controller:
+    namespace: ingress-nginx
+    podLabels:
+      app.kubernetes.io/name: ingress-nginx
+
+# -----------------------------------------------------------------------------
+# NetworkPolicy — enabled in production
+# -----------------------------------------------------------------------------
+networkPolicy:
+  enabled: true
+  dnsNamespace: kube-system
+
+# -----------------------------------------------------------------------------
+# cert-manager — Let's Encrypt production ClusterIssuer
+# -----------------------------------------------------------------------------
+certManager:
+  enabled: true
+  issuerKind: ClusterIssuer
+  issuerName: letsencrypt-prod
+  email: ops@aboka.agency
+  acmeServer: https://acme-v02.api.letsencrypt.org/directory
+  privateKeySecretRef: letsencrypt-prod-account-key
+  ingressClass: nginx

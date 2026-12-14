@@ -1,0 +1,21 @@
+{{- /*
+Postgres PersistentVolumeClaim — stores all Sora application data.
+This PVC is used by the Postgres StatefulSet. In production, ensure the
+StorageClass supports zone-redundant reattachment for fast recovery.
+*/ -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sora-postgres
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.postgres.storage }}
+  {{- if .Values.postgres.storageClassName }}
+  storageClassName: {{ .Values.postgres.storageClassName }}
+  {{- end }}

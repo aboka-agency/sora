@@ -1,0 +1,21 @@
+{{- /*
+Assistant Chatbot Service — cluster-internal, exposed through Ingress at /chat/.
+WebSocket support is configured on the Ingress for streaming responses.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: chatbt
+  labels:
+    {{- include "sora.labels" . | nindent 4 }}
+    app.kubernetes.io/component: chatbt
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.chatbt.port }}
+      targetPort: {{ .Values.chatbt.port }}
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: sora
+    app.kubernetes.io/component: chatbt
